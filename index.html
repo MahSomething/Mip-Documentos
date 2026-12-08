@@ -126,7 +126,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid #a7f3d0;border-color:v
 <div class="login-bg" id="loginBg"><div class="login-box">
  <div class="logo" style="text-align:center;font-size:21px">📋 MIP <span>DOCUMENTOS</span></div>
  <p class="mini" style="text-align:center;margin:8px 0 18px">Acesso restrito — entre com a sua conta</p>
- <input id="loginUser" placeholder="Email" autocomplete="username" onkeydown="if(event.key==='Enter')doLogin()">
+ <input type="email" id="loginUser" placeholder="Email" autocomplete="username" onkeydown="if(event.key==='Enter')doLogin()">
  <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password" style="margin-top:10px" onkeydown="if(event.key==='Enter')doLogin()">
  <button class="btn btn-p" style="width:100%;margin-top:12px;padding:11px" onclick="doLogin()">Entrar</button>
  <p class="mini" style="text-align:center;margin-top:14px">Acesso com email e password<br>(contas criadas pelo administrador —<br>passwords protegidas com encriptação no servidor)</p>
@@ -572,9 +572,10 @@ async function doLogin(){
  const p=document.getElementById('loginPass').value;
  if(SB){
   const{data,error}=await SB.auth.signInWithPassword({email:emailV,password:p});
-  if(error){alert('⚠️ Email ou password incorrectos.');return;}
-  const{data:u}=await SB.from('app_users').select('id,nome,email,role').eq('auth_id',data.user.id).single();
-  if(!u){alert('⚠️ Conta sem perfil no sistema. Contacte o administrador.');SB.auth.signOut();return;}
+  if(error){alert('⚠️ Não foi possível autenticar: '+(error.message||'verifique o email e a password.'));return;}
+  const{data:u,error:profileError}=await SB.from('app_users').select('id,nome,email,role').eq('auth_id',data.user.id).maybeSingle();
+  if(profileError){await SB.auth.signOut();alert('⚠️ Autenticação Supabase funcionou, mas não foi possível ler o perfil. Verifique a política RLS de app_users: '+profileError.message);return;}
+  if(!u){await SB.auth.signOut();alert('⚠️ Email e password válidos, mas falta associar este utilizador a um perfil em public.app_users (auth_id deve ser o UUID de Authentication → Users).');return;}
   me={id:u.id,nome:u.nome,user:emailV,role:u.role};
  }else{
   const u=users.find(x=>x.user===emailV);
