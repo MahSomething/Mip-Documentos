@@ -24,7 +24,29 @@ set role = 'gestor'
 where email = 'pessoa@exemplo.com';
 ```
 
-Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. O perfil automático remove o passo manual de associação e não concede papel de gestor automaticamente. Mantenha o cadastro público desactivado no Supabase se só administradores devem criar contas. O ecrã continua a reportar erros de Auth, RLS e perfil de forma distinta.
+### Inserção manual (se a migration 004 ainda não foi aplicada)
+
+Depois de criar o utilizador em **Authentication → Users**, pode associá-lo pelo email. A consulta abaixo só insere se encontrar a conta Auth e não altera um perfil que já esteja associado:
+
+```sql
+insert into public.app_users (auth_id, email, nome, role)
+select id, lower(email), 'Nome Completo', 'operador'
+from auth.users
+where lower(email) = lower('pessoa@exemplo.com')
+on conflict (email) do update
+  set auth_id = excluded.auth_id
+  where public.app_users.auth_id is null;
+```
+
+Confirme que foi criado/associado com:
+
+```sql
+select id, auth_id, email, nome, role
+from public.app_users
+where lower(email) = lower('pessoa@exemplo.com');
+```
+
+Papéis aceites: `gestor` (inclui operações de gestão) e `operador`. Não inclua coluna `pass` em produção: o login usa Supabase Auth, e o schema de produção remove intencionalmente a antiga coluna de password em texto simples. `supabase/schema-demo.sql` é apenas para a variante demo; não misture esse schema com o de produção. Mantenha o cadastro público desactivado no Supabase se só administradores devem criar contas. O ecrã continua a reportar erros de Auth, RLS e perfil de forma distinta.
 
 ## Estrutura
 
