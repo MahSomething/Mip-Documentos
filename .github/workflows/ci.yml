@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Ensure production copies remain in sync
+        run: cmp index.html mip-documentos-producao/index.html
+      - name: Validate standalone JavaScript configuration files
+        run: |
+          node --check config.js
+          node --check mip-documentos-producao/config.js
+          node --check mip-documentos-supabase/config.js
