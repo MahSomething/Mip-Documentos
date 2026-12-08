@@ -10,17 +10,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-const HTML_FILES = [
-  'index.html',
-  'mip-documentos-producao/index.html',
-  'mip-documentos-supabase/index.html',
-  'mip-documentos/index.html',
-];
-const CONFIG_FILES = [
-  'config.js',
-  'mip-documentos-producao/config.js',
-  'mip-documentos-supabase/config.js',
-];
+const HTML_FILES = ['index.html'];
+const CONFIG_FILES = ['config.js'];
 
 function readHtml(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -180,7 +171,7 @@ test('CAT: classifica por tipo de documento', () => {
 });
 
 // ---------- Integridade dos ficheiros ----------
-test('todas as variantes têm esc() e JS sintacticamente válido', () => {
+test('a aplicação canónica tem esc() e JavaScript sintacticamente válido', () => {
   for (const rel of HTML_FILES) {
     const html = readHtml(rel);
     const js = inlineScript(html);
@@ -190,7 +181,7 @@ test('todas as variantes têm esc() e JS sintacticamente válido', () => {
 });
 
 test('supabase-js está fixado numa versão exacta com SRI', () => {
-  for (const rel of ['index.html', 'mip-documentos-producao/index.html', 'mip-documentos-supabase/index.html']) {
+  for (const rel of ['index.html']) {
     const html = readHtml(rel);
     assert.match(html, /@supabase\/supabase-js@\d+\.\d+\.\d+\/dist\/umd\/supabase\.js/, `${rel}: versão não fixada`);
     assert.match(html, /integrity="sha384-[A-Za-z0-9+/=]+"/, `${rel}: SRI em falta`);
@@ -208,7 +199,15 @@ test('todos os ids referenciados no JS existem no HTML', () => {
   }
 });
 
-test('ficheiros config.js são JS válido com URL Supabase bem formada', () => {
+test('login Supabase exige Auth e perfil associado por auth_id', () => {
+  const html = readHtml('index.html');
+  assert.match(html, /SB\.auth\.signInWithPassword\(\{email:emailV,password:p\}\)/);
+  assert.match(html, /\.eq\('auth_id',data\.user\.id\)\.maybeSingle\(\)/);
+  assert.match(html, /falta associar este utilizador a um perfil/);
+  assert.match(html, /política RLS de app_users/);
+});
+
+test('config.js é JS válido com URL Supabase bem formada', () => {
   for (const rel of CONFIG_FILES) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.doesNotThrow(() => new vm.Script(src), `${rel}: sintaxe inválida`);

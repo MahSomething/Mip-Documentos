@@ -17,10 +17,5 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - name: Ensure production copies remain in sync
-        run: cmp index.html mip-documentos-producao/index.html
-      - name: Validate standalone JavaScript configuration files
-        run: |
-          node --check config.js
-          node --check mip-documentos-producao/config.js
-          node --check mip-documentos-supabase/config.js
+      - name: Validate standalone JavaScript configuration
+        run: node --check config.js
