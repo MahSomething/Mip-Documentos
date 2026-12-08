@@ -1,20 +1,11 @@
 -- ============================================================
--- MIP DOCUMENTOS — PRODUÇÃO
+-- MIP DOCUMENTOS — PRODUÇÃO (script único para SQL Editor)
 -- Autenticação real (Supabase Auth) + permissões apertadas (RLS)
--- Correr no SQL Editor do Supabase
+-- Equivalente às 3 migrations em supabase/migrations/
+-- Pode ser executado várias vezes sem erro (idempotente).
 -- ============================================================
 
--- ---------- MIGRAÇÃO (se já correu o schema anterior) ----------
-alter table app_users drop column if exists pass;
-alter table app_users add column if not exists auth_id uuid references auth.users(id) on delete cascade;
-drop policy if exists "acesso_demo" on companies;
-drop policy if exists "acesso_demo" on documents;
-drop policy if exists "acesso_demo" on renewals;
-drop policy if exists "acesso_demo" on app_users;
-drop policy if exists "acesso_demo" on audit_log;
-drop policy if exists "anexos_demo" on storage.objects;
-
--- ---------- TABELAS ----------
+-- ---------- 1. TABELAS ----------
 create table if not exists companies (
   id bigint generated always as identity primary key,
   nome text not null,
@@ -55,7 +46,6 @@ create table if not exists renewals (
 );
 create index if not exists renewals_doc_idx on renewals(documento_id);
 
--- Perfis: ligados às contas reais do Supabase Auth (sem passwords aqui!)
 create table if not exists app_users (
   id bigint generated always as identity primary key,
   auth_id uuid references auth.users(id) on delete cascade,
@@ -63,6 +53,10 @@ create table if not exists app_users (
   nome text not null,
   role text not null default 'operador' check (role in ('gestor','operador'))
 );
+
+create unique index if not exists app_users_auth_id_uidx
+  on app_users (auth_id)
+  where auth_id is not null;
 
 create table if not exists audit_log (
   id bigint generated always as identity primary key,
@@ -73,26 +67,57 @@ create table if not exists audit_log (
   created_at timestamptz not null default now()
 );
 
--- ---------- FUNÇÃO: É GESTOR? ----------
+-- Migração de instalações anteriores (versão demo)
+alter table app_users drop column if exists pass;
+alter table app_users
+  add column if not exists auth_id uuid references auth.users(id) on delete cascade;
+
+-- ---------- 2. FUNÇÃO is_gestor() ----------
 create or replace function is_gestor() returns boolean
-language sql security definer stable as $$
+language sql security definer stable
+set search_path = public
+as $$
   select exists(
-    select 1 from app_users where auth_id = auth.uid() and role = 'gestor'
+    select 1 from app_users
+    where auth_id = auth.uid() and role = 'gestor'
   );
 $$;
 
--- ---------- SEGURANÇA (RLS) ----------
-alter table companies enable row level security;
-alter table documents enable row level security;
-alter table renewals enable row level security;
-alter table app_users enable row level security;
-alter table audit_log enable row level security;
+-- ---------- 3. RLS ----------
+alter table companies  enable row level security;
+alter table documents  enable row level security;
+alter table renewals   enable row level security;
+alter table app_users  enable row level security;
+alter table audit_log  enable row level security;
 
--- Todas as contas autenticadas: ler, criar e editar
+drop policy if exists "acesso_demo"    on companies;
+drop policy if exists "ler"            on companies;
+drop policy if exists "inserir"        on companies;
+drop policy if exists "editar"         on companies;
+drop policy if exists "apagar"         on companies;
+
+drop policy if exists "acesso_demo"    on documents;
+drop policy if exists "ler"            on documents;
+drop policy if exists "inserir"        on documents;
+drop policy if exists "editar"         on documents;
+drop policy if exists "apagar"         on documents;
+
+drop policy if exists "acesso_demo"    on renewals;
+drop policy if exists "ler"            on renewals;
+drop policy if exists "inserir"        on renewals;
+drop policy if exists "editar"         on renewals;
+drop policy if exists "apagar"         on renewals;
+
+drop policy if exists "acesso_demo"    on app_users;
+drop policy if exists "perfil_proprio" on app_users;
+
+drop policy if exists "acesso_demo"    on audit_log;
+drop policy if exists "ler"            on audit_log;
+drop policy if exists "inserir"        on audit_log;
+
 create policy "ler"     on companies for select to authenticated using (true);
 create policy "inserir" on companies for insert to authenticated with check (true);
 create policy "editar"  on companies for update to authenticated using (true) with check (true);
--- Apagar: apenas gestores
 create policy "apagar"  on companies for delete to authenticated using (is_gestor());
 
 create policy "ler"     on documents for select to authenticated using (true);
@@ -102,29 +127,40 @@ create policy "apagar"  on documents for delete to authenticated using (is_gesto
 
 create policy "ler"     on renewals for select to authenticated using (true);
 create policy "inserir" on renewals for insert to authenticated with check (true);
+create policy "editar"  on renewals for update to authenticated using (true) with check (true);
 create policy "apagar"  on renewals for delete to authenticated using (is_gestor());
 
--- Cada um vê apenas o seu próprio perfil
 create policy "perfil_proprio" on app_users for select to authenticated
   using (auth_id = auth.uid());
 
--- Auditoria: ler e inserir, mas NUNCA apagar ou alterar
 create policy "ler"     on audit_log for select to authenticated using (true);
 create policy "inserir" on audit_log for insert to authenticated with check (true);
 
--- ---------- ANEXOS (Storage) ----------
+-- ---------- 4. STORAGE ----------
 insert into storage.buckets (id, name, public)
 values ('documentos', 'documentos', true)
 on conflict (id) do nothing;
 
--- Ler anexos: público (links de download) | Enviar: autenticados | Apagar: gestores
-create policy "anexos_ler"    on storage.objects for select using (bucket_id = 'documentos');
-create policy "anexos_enviar" on storage.objects for insert to authenticated with check (bucket_id = 'documentos');
-create policy "anexos_apagar" on storage.objects for delete to authenticated using (bucket_id = 'documentos' and is_gestor());
+drop policy if exists "anexos_demo"   on storage.objects;
+drop policy if exists "anexos_ler"    on storage.objects;
+drop policy if exists "anexos_enviar" on storage.objects;
+drop policy if exists "anexos_apagar" on storage.objects;
+
+create policy "anexos_ler"
+  on storage.objects for select
+  using (bucket_id = 'documentos');
+
+create policy "anexos_enviar"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'documentos');
+
+create policy "anexos_apagar"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'documentos' and is_gestor());
 
 -- ============================================================
 -- CRIAR UTILIZADORES (fazer DEPOIS de criar as contas em
--- Authentication -> Users -> Add User):
+-- Authentication → Users → Add User):
 --
 -- insert into app_users (auth_id, email, nome, role)
 -- values ('UUID-DO-UTILIZADOR', 'amelia@mip.co.mz', 'Amélia Sitoe', 'gestor');
