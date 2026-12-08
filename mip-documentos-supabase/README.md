@@ -55,9 +55,12 @@ values ('novo@mip.co.mz', 'Nome Completo', 'operador', 'password123');
 ## Notas importantes
 
 - **Primeira ligação**: ao abrir o site ligado à base de dados, os dados
-  locais do navegador são substituídos pelos dados da nuvem. Para começar
-  limpo, abra o site, pressione F12 → consola e escreva
-  `localStorage.clear()` antes de usar.
+  locais do navegador são substituídos pelos dados da nuvem. Antes de ligar
+  uma base de dados com dados reais, exporte/guarde os dados locais. Evite
+  `localStorage.clear()`: apaga também preferências e todos os dados locais
+  desta origem, sem possibilidade de recuperação. Para limpar apenas os dados
+  da aplicação, faça primeiro uma cópia de segurança e remova as chaves
+  `gd_companies` e `gd_docs` nas ferramentas do navegador.
 - **Modo offline**: se `config.js` não estiver preenchido, o sistema abre
   em modo local (dados só nesse navegador) — serve para testar sem conta.
 - **Segurança (antes de dados reais)**: as políticas RLS estão permissivas
